@@ -50,7 +50,7 @@ export function buildReleasePayload(release, repository) {
   const tagName = release.tag_name || "unknown";
   const releaseUrl = release.html_url || `https://github.com/${repo}/releases/tag/${encodeURIComponent(tagName)}`;
 
-  const updateLine = `We recommend updating to the latest firmware for the best performance. You can now easily update online at **[update.elimkeys.com](${UPDATE_SITE_URL})** — feedback is always welcome!`;
+  const updateLine = `We recommend updating to the latest firmware for the best performance. You can now easily update the firmware at **[update.elimkeys.com](${UPDATE_SITE_URL})** — feedback is always welcome!`;
   const cleanedBody = cleanReleaseBody(release.body);
   const truncationSuffix = `\n\n… [Read full release notes](${releaseUrl})`;
   const maxBodyLen = MAX_DESCRIPTION_LEN - updateLine.length - 2;
