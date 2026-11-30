@@ -5,10 +5,10 @@ import { pathToFileURL } from "node:url";
 
 const DISCORD_API_BASE = "https://discord.com/api/v10";
 const USER_AGENT = "ElimkeysReleaseBot (https://github.com/elimkeys/elytra, 1.0)";
+const UPDATE_SITE_URL = "https://update.elimkeys.com";
 const EMBED_COLOR = 0x5865f2;
 const MAX_TITLE_LEN = 256;
-const MAX_DESCRIPTION_LEN = 3000;
-const MAX_FIELD_VALUE_LEN = 1024;
+const MAX_DESCRIPTION_LEN = 3800;
 
 export function truncate(text, maxLen, suffix = "…") {
   if (!text || text.length <= maxLen) {
@@ -18,86 +18,54 @@ export function truncate(text, maxLen, suffix = "…") {
   return `${text.slice(0, cutoff).trimEnd()}${suffix}`;
 }
 
-export function formatBytes(bytes) {
-  if (typeof bytes !== "number" || !Number.isFinite(bytes) || bytes < 0) {
-    return "";
+export function formatReleaseTitle(release) {
+  const rawTitle = (release.name?.trim() || release.tag_name || "Release").trim();
+  const fwMatch = rawTitle.match(/^(?:elytra[-_\s]+)?firmware[-_\s]+v?(.+)$/i);
+  if (fwMatch) {
+    return truncate(`🚀 Elytra Firmware v${fwMatch[1]}`, MAX_TITLE_LEN);
   }
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  const verMatch = rawTitle.match(/^v?(\d+\.\d+.*)$/i);
+  if (verMatch) {
+    return truncate(`🚀 Elytra Firmware v${verMatch[1]}`, MAX_TITLE_LEN);
+  }
+  return truncate(rawTitle.startsWith("🚀") ? rawTitle : `🚀 ${rawTitle}`, MAX_TITLE_LEN);
 }
 
-export function formatAssetsField(assets, releaseUrl) {
-  if (!Array.isArray(assets) || assets.length === 0) {
-    return null;
-  }
-
-  const lines = [];
-  let length = 0;
-
-  for (let i = 0; i < assets.length; i += 1) {
-    const asset = assets[i];
-    if (!asset?.name || !asset?.browser_download_url) continue;
-
-    const sizeLabel = formatBytes(asset.size);
-    const line = sizeLabel
-      ? `• [${asset.name}](${asset.browser_download_url}) (${sizeLabel})`
-      : `• [${asset.name}](${asset.browser_download_url})`;
-
-    const remaining = assets.length - i;
-    const moreNotice = `\n• …and ${remaining} more on the [release page](${releaseUrl})`;
-    const projected = length + (lines.length > 0 ? 1 : 0) + line.length;
-
-    if (projected + (remaining > 1 ? moreNotice.length : 0) > MAX_FIELD_VALUE_LEN) {
-      if (lines.length === 0) {
-        return truncate(`[Download assets on GitHub](${releaseUrl})`, MAX_FIELD_VALUE_LEN);
-      }
-      lines.push(`• …and ${remaining} more on the [release page](${releaseUrl})`);
-      break;
-    }
-
-    lines.push(line);
-    length = projected;
-  }
-
-  return lines.length > 0 ? lines.join("\n") : null;
+export function cleanReleaseBody(body) {
+  let cleaned = (body || "").replace(/\r\n/g, "\n").trim();
+  // Remove redundant leading version heading (e.g. "## V1.6" or "# Firmware-V1.6")
+  cleaned = cleaned.replace(
+    /^#{1,6}\s+(?:(?:elytra[-_\s]+)?(?:firmware[-_\s]+)?)?v?\d+\.\d+[^\n]*\n*/i,
+    "",
+  );
+  // Remove "Download ... below 👇" lines
+  cleaned = cleaned.replace(/^\s*Download\s+[^\n]*\bbelow\b[^\n]*$/gim, "");
+  // Normalize excessive blank lines
+  cleaned = cleaned.replace(/\n{3,}/g, "\n\n").trim();
+  return cleaned;
 }
 
 export function buildReleasePayload(release, repository) {
   const repo = repository || "elimkeys/elytra";
   const tagName = release.tag_name || "unknown";
-  const rawTitle = release.name?.trim() ? release.name.trim() : tagName;
   const releaseUrl = release.html_url || `https://github.com/${repo}/releases/tag/${encodeURIComponent(tagName)}`;
 
-  const rawBody = (release.body || "").replace(/\r\n/g, "\n").trim();
-  const suffix = `\n\n… [Read full release notes](${releaseUrl})`;
-  const description = rawBody
-    ? truncate(rawBody, MAX_DESCRIPTION_LEN, suffix)
-    : "A new release is now available.";
+  const updateLine = `We recommend updating to the latest firmware for the best performance. You can now easily update online at **[update.elimkeys.com](${UPDATE_SITE_URL})** — feedback is always welcome!`;
+  const cleanedBody = cleanReleaseBody(release.body);
+  const truncationSuffix = `\n\n… [Read full release notes](${releaseUrl})`;
+  const maxBodyLen = MAX_DESCRIPTION_LEN - updateLine.length - 2;
 
-  const fields = [];
-  const downloadsValue = formatAssetsField(release.assets, releaseUrl);
-  if (downloadsValue) {
-    fields.push({
-      name: "Downloads",
-      value: downloadsValue,
-      inline: false,
-    });
-  }
+  const bodyPart = cleanedBody
+    ? truncate(cleanedBody, maxBodyLen, truncationSuffix)
+    : "A new firmware release is now available.";
 
-  const guideUrl = `https://github.com/${repo}/blob/main/README.md#firmware-update`;
-  fields.push({
-    name: "Links",
-    value: `[View Release on GitHub](${releaseUrl}) • [Firmware Update Guide](${guideUrl})`,
-    inline: false,
-  });
+  const description = `${bodyPart}\n\n${updateLine}`;
 
   const embed = {
-    title: truncate(`🚀 ${rawTitle}`, MAX_TITLE_LEN),
+    title: formatReleaseTitle(release),
     url: releaseUrl,
     description,
     color: EMBED_COLOR,
-    fields,
     footer: {
       text: truncate(`${repo} • ${tagName}`, 2048),
     },
