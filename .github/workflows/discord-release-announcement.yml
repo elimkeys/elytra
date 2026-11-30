@@ -1,0 +1,48 @@
+name: Discord Release Announcement
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to announce (leave empty for latest release)"
+        required: false
+        type: string
+      dry_run:
+        description: "Print the Discord payload without sending a message"
+        required: false
+        default: false
+        type: boolean
+      auto_publish:
+        description: "Auto-publish (crosspost) in Announcement channels"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  announce:
+    name: Announce release in Discord
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' || (github.event.release.draft == false && github.event.release.prerelease == false)
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Post release announcement to Discord
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          DISCORD_CHANNEL_ID: ${{ secrets.DISCORD_CHANNEL_ID }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.tag }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          AUTO_PUBLISH: ${{ inputs.auto_publish }}
+        run: node .github/scripts/notify-discord-release.mjs
